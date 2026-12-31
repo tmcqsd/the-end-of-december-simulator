@@ -116,7 +116,7 @@ setTimeout(function(){if(!boot.hidden&&!document.getElementById('details').textC
 <main id="game"><div id="view"><canvas id="scene" aria-label="Офисный шутер от первого лица"></canvas><div id="shade"></div>
 <div id="actions"><button id="mute" aria-label="Звук" title="Звук (M)"><svg viewBox="0 0 20 20"><path d="M1 7h4l6-5v16l-6-5H1Z"/><g stroke="currentColor" fill="none" stroke-width="2"><path class="waves" d="M13 6q4 4 0 8m3-11q6 7 0 14"/><path class="cross" d="m13 7 6 6m0-6-6 6"/></g></svg></button><button id="restart" title="Заново (R)" aria-label="Заново"><svg viewBox="0 0 20 20"><path d="M3 4a8 8 0 1 1-1 10l2-2a6 6 0 1 0 1-6l3 3H0V1Z"/></svg></button><button id="pause" title="Пауза (P)" aria-label="Пауза"><svg viewBox="0 0 20 20"><path d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg></button></div><div id="toast" aria-live="polite"></div>
 <canvas id="waveBanner" width="216" height="62" hidden role="status" aria-live="polite"></canvas><div id="touch"><div class="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div><div class="right"><button data-key="ArrowLeft">↶</button><button data-key="ArrowRight">↷</button><button data-key="Space">ОГОНЬ</button></div></div>
-<div id="overlay"><span id="version">V 3.0</span><canvas id="logo" width="360" height="87" role="img" aria-label="The End of December Simulator"></canvas><div id="victory"><div id="laurels"><canvas id="champion" width="46" height="46" aria-label="Героиня"></canvas></div>
+<div id="overlay"><span id="version">V 3.1</span><canvas id="logo" width="360" height="87" role="img" aria-label="The End of December Simulator"></canvas><div id="victory"><div id="laurels"><canvas id="champion" width="46" height="46" aria-label="Героиня"></canvas></div>
 <canvas id="winTitle" width="114" height="27" role="img" aria-label="Победа!"></canvas></div>
 <div id="menutext" role="status"></div><div id="results"></div><button id="start" aria-label="Начать игру"><canvas id="cta"></canvas></button>
 <div id="musicPanel"><label for="musicVolume">МУЗЫКА</label><input id="musicVolume" type="range" min="0" max="100" step="1" value="35" aria-label="Громкость фоновой музыки"><output id="volumeText" for="musicVolume">35%</output>
@@ -496,8 +496,7 @@ const hatSprites=sprites.map((set,id)=>set.map((im,f)=>{
  return pic
 }));
 function handOutHats(){
- if(wave===5)return;
- const pool=enemies.slice(),count=Math.round(pool.length*.3);
+ const pool=enemies.filter(e=>!e.fifth),count=Math.round(pool.length*.3);
  for(let j=0;j<count;j++){
   const n=wave===1&&j===0?2:pool.length;
   const [picked]=pool.splice(Math.floor(Math.random()*n),1);
@@ -901,9 +900,8 @@ const remarks=[
  ['А где логи?','Что с регрессом?','Снова открывать баг?']
 ];
 let player,enemies=[],wave=1,mode='menu',last=performance.now(),keys={},mouseDown=false,locked=false,drag=false,dragX=0,toastTime=0,muted=false,audio=null,flow=[],flowAge=0,seq=0,flash=0,hitmark=0,damageflash=0,walk=0,sessionTime=0;
-function spawn(x,y,type,costume){
+function spawn(x,y,type,costume,fifth=wave===5){
  if(!fits(x,y,.23))return false;
- const fifth=wave===5;
  const lines=fifth?fifthLines:[...new Set(remarks[costume].concat(phrases[type]))];
  enemies.push({id:++seq,x,y,type,costume,fifth,hp:type?78:105,max:type?78:105,lines,phrase:lines[Math.random()*lines.length|0],voice:null,speakAt:0,attack:0,phase:seq*2%8,hit:0,walking:false});return true}
 const models=weapons.map((_,i)=>imageFromData(i===1?21:20)),pumped=imageFromData(21);
@@ -1335,7 +1333,25 @@ function victory(){
  sound('win',.68);
  draw()
 }
-function nextWave(){if(wave>=FINAL){victory();return}wave++;if(wave===5||wave===6)remains=[];for(let i=1;i<5;i++)player.ammo[i]+=Math.max(2,Math.floor(weapons[i].ammo*.25));player.hp=Math.min(100,player.hp+15);if(player.armor<50)player.armor=Math.min(50,player.armor+8);stockFloor();buildFlow();let cells=openCells.filter(([x,y])=>Math.hypot(x-player.x,y-player.y)>5&&flow[Math.floor(y)*MW+Math.floor(x)]>=0);for(let i=0;i<enemiesPerWave(wave)&&cells.length;i++){let n=Math.random()*cells.length|0,[x,y]=cells.splice(n,1)[0];spawn(x,y,i%2,i%2+2*((Math.floor(i/2)+wave)%3))}handOutHats();announceWave();hud()}
+function nextWave(){
+ if(wave>=FINAL){victory();return}
+ wave++;
+ if(wave===5||wave===6)remains=[];
+ for(let i=1;i<5;i++)player.ammo[i]+=Math.max(2,Math.floor(weapons[i].ammo*.25));
+ player.hp=Math.min(100,player.hp+15);
+ if(player.armor<50)player.armor=Math.min(50,player.armor+8);
+ stockFloor();buildFlow();
+ const cells=openCells.filter(([x,y])=>Math.hypot(x-player.x,y-player.y)>5&&flow[Math.floor(y)*MW+Math.floor(x)]>=0);
+ const total=Math.min(enemiesPerWave(wave),cells.length);
+ const fifthCount=wave===5?total:wave===FINAL?Math.floor(total/2):0;
+ // Random positions mix both groups. Keep the existing type and voice rotation within each.
+ for(let i=0;i<total;i++){
+  const n=Math.floor(Math.random()*cells.length),[x,y]=cells.splice(n,1)[0];
+  const type=i%2,costume=type+2*((Math.floor(i/2)+wave)%3);
+  spawn(x,y,type,costume,i>=total-fifthCount)
+ }
+ handOutHats();announceWave();hud()
+}
 function shoot(){if(mode!=='play'||player.cool>0)return;let i=player.weapon,w=weapons[i];if(player.ammo[i]===0){select(0);return}if(player.ammo[i]>0)player.ammo[i]--;player.cool=w.rate;flash=.095;gunSound(i);if(i===1)pump=.8;let fx=Math.cos(player.a),fy=Math.sin(player.a),rx=-fy,ry=fx;let target=null,best=Infinity;for(let e of enemies){let dx=e.x-player.x,dy=e.y-player.y,z=dx*fx+dy*fy,l=dx*rx+dy*ry;if(z>.05&&z<w.range&&Math.abs(l)<.29+z*w.spread*.42&&z<best&&sight(player,e)){best=z;target=e}}
  if(target){const hitList=i>=3?enemies.filter(e=>dist(e,target)<(i===3?1.7:2.4)&&sight(target,e)):[target];for(let e of hitList){stopVoice(e);e.speakAt=sessionTime+.2;e.hp-=e===target?w.dmg:w.dmg*.55;e.hit=.12}hitmark=.16;let killed=enemies.filter(e=>e.hp<=0);sound(killed.length?'down':'hit',killed.length?.6:.43,target.type?1.13:.92);if(killed.length){for(let e of killed)remains.push({...e,dead:.001,hit:0});enemies=enemies.filter(e=>e.hp>0);player.score+=100*killed.length;say('+'+(100*killed.length)+' ОЧКОВ')}if(!enemies.length){nextWave();if(mode==='won')return}}
  if(player.ammo[i]===0) say('БОЕПРИПАСЫ ЗАКОНЧИЛИСЬ · ВЫБЕРИ ОРУЖИЕ');hud()}
