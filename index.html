@@ -10,7 +10,7 @@ button{color:inherit;cursor:pointer;font:inherit;touch-action:none}button:focus-
 #overlay.dim{justify-content:center;background:#090610ae}#overlay[hidden],#touch{display:none}#logo{margin-top:4.2vh;width:min(64vw,92vh);height:auto;filter:drop-shadow(0 5px 1px #0e0908ad)}.dim #logo{margin-top:0;width:min(58vw,75vh)}
 #menutext{padding:1.8vh 0;font-size:clamp(12px,2.1vh,23px);text-align:center;text-shadow:2px 2px #000;white-space:pre-line;line-height:1.55}#menutext:empty{display:none}
 #start{pointer-events:auto;background:linear-gradient(#d43319,#a31510 52%,#86100e 53%,#671017);border:3px solid;border-color:#ff8760 #480809 #3b0604 #ff5931;outline:3px solid #190907;box-shadow:0 6px 0 3px #160709b8;display:block;margin:2.9vh auto 0;padding:1.33vh 2vw;transform:skewX(-5deg)}
-#start:hover,#start:focus-visible{filter:brightness(1.25)}#start:active{translate:0 4px}#cta{width:auto;height:clamp(11px,2.7vh,32px)}
+#start:hover,#start:focus-visible{filter:brightness(1.25)}#start:active{translate:0 4px}#cta{width:auto;height:clamp(11px,2.7vh,32px);max-width:86vw;object-fit:contain}
 #waveBanner{position:absolute;pointer-events:none;left:50%;top:24%;width:min(78vw,79vh);height:auto;transform:translate(-50%,-50%);filter:drop-shadow(0 3px 1px #0f07086b)}
 #waveBanner[hidden],main:not(.play) #waveBanner{display:none}
 #toast{position:absolute;top:14px;left:14px;color:#ffdc91;font-size:clamp(12px,2vh,20px);text-shadow:2px 2px #140b0b;max-width:65%;pointer-events:none}
@@ -116,7 +116,7 @@ setTimeout(function(){if(!boot.hidden&&!document.getElementById('details').textC
 <main id="game"><div id="view"><canvas id="scene" aria-label="Офисный шутер от первого лица"></canvas><div id="shade"></div>
 <div id="actions"><button id="mute" aria-label="Звук" title="Звук (M)"><svg viewBox="0 0 20 20"><path d="M1 7h4l6-5v16l-6-5H1Z"/><g stroke="currentColor" fill="none" stroke-width="2"><path class="waves" d="M13 6q4 4 0 8m3-11q6 7 0 14"/><path class="cross" d="m13 7 6 6m0-6-6 6"/></g></svg></button><button id="restart" title="Заново (R)" aria-label="Заново"><svg viewBox="0 0 20 20"><path d="M3 4a8 8 0 1 1-1 10l2-2a6 6 0 1 0 1-6l3 3H0V1Z"/></svg></button><button id="pause" title="Пауза (P)" aria-label="Пауза"><svg viewBox="0 0 20 20"><path d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg></button></div><div id="toast" aria-live="polite"></div>
 <canvas id="waveBanner" width="216" height="62" hidden role="status" aria-live="polite"></canvas><div id="touch"><div class="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div><div class="right"><button data-key="ArrowLeft">↶</button><button data-key="ArrowRight">↷</button><button data-key="Space">ОГОНЬ</button></div></div>
-<div id="overlay"><span id="version">V 3.2</span><canvas id="logo" width="360" height="87" role="img" aria-label="The End of December Simulator"></canvas><div id="victory"><div id="laurels"><canvas id="champion" width="46" height="46" aria-label="Героиня"></canvas></div>
+<div id="overlay"><span id="version">V 3.3</span><canvas id="logo" width="360" height="87" role="img" aria-label="The End of December Simulator"></canvas><div id="victory"><div id="laurels"><canvas id="champion" width="46" height="46" aria-label="Героиня"></canvas></div>
 <canvas id="winTitle" width="114" height="27" role="img" aria-label="Победа!"></canvas></div>
 <div id="menutext" role="status"></div><div id="results"></div><button id="start" aria-label="Начать игру"><canvas id="cta"></canvas></button>
 <div id="musicPanel"><label for="musicVolume">МУЗЫКА</label><input id="musicVolume" type="range" min="0" max="100" step="1" value="35" aria-label="Громкость фоновой музыки"><output id="volumeText" for="musicVolume">35%</output>
@@ -964,12 +964,43 @@ function tickBanner(dt){
  else if(waveTime<.35)banner.style.opacity=waveTime/.35;
 }
 
-function reset(){quietOffice();waveTime=0;$('waveBanner').hidden=true;player={x:2.34,y:10.5,a:0,hp:100,armor:50,score:0,weapon:1,ammo:weapons.map(w=>w.ammo),cool:0};enemies=[];wave=1;seq=0;flash=hitmark=damageflash=walk=sessionTime=toastTime=0;flowAge=0;keys={};mouseDown=false;drag=false;
-stride=pump=0;baseEye=.76;remains=[];kits=(Math.random()<.5?[[4,4],[21,17]]:[[12,16],[19,4]]).map(([x,y])=>({x:x+.5,y:y+.5,k:'m'}));stockFloor();
-$('toast').style.opacity=0;
-spawn(5.6,9.78,0,2);spawn(6.05,11.24,1,1);spawn(9.8,10.5,0,0);
-spawn(7.5,3.5,1,3);spawn(13.5,15.5,0,4);spawn(21.5,6.5,1,5);
-handOutHats();buildFlow();hud()}
+let waveStart;
+function clearAttempt(){
+ quietOffice();
+ waveTime=0;banner.hidden=true;
+ flash=hitmark=damageflash=walk=toastTime=stride=pump=0;
+ keys={};mouseDown=drag=false;remains=[];
+ $('toast').style.opacity=0
+}
+// Enemy dialogue pools are read-only. Copy mutable state in both directions
+// so even repeated retries start with the original supplies and score.
+function copyWave({player,enemies,kits}){
+ return {
+  player:{...player,ammo:player.ammo.slice(),cool:0},
+  enemies:enemies.map(e=>({...e})),
+  kits:kits.map(item=>({...item}))
+ }
+}
+function saveWave(){
+ waveStart=copyWave({player,enemies,kits})
+}
+function retryWave(){
+ clearAttempt();
+ ({player,enemies,kits}=copyWave(waveStart));
+ baseEye=level(player.x|0,player.y|0)+.76;
+ buildFlow();hud()
+}
+function reset(){
+ clearAttempt();
+ wave=1;seq=sessionTime=0;baseEye=.76;
+ player={x:2.34,y:10.5,a:0,hp:100,armor:50,score:0,weapon:1,ammo:weapons.map(w=>w.ammo),cool:0};
+ enemies=[];
+ kits=(Math.random()<.5?[[4,4],[21,17]]:[[12,16],[19,4]]).map(([x,y])=>({x:x+.5,y:y+.5,k:'m'}));
+ stockFloor();
+ spawn(5.6,9.78,0,2);spawn(6.05,11.24,1,1);spawn(9.8,10.5,0,0);
+ spawn(7.5,3.5,1,3);spawn(13.5,15.5,0,4);spawn(21.5,6.5,1,5);
+ handOutHats();buildFlow();saveWave();hud()
+}
 function buildFlow(){flow=new Int16Array(MW*MH).fill(-1);let px=Math.floor(player.x),py=Math.floor(player.y),a=[py*MW+px];flow[a[0]]=0;for(let i=0;i<a.length;i++){let p=a[i],x=p%MW,y=p/MW|0;for(let [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy;if(wall(nx,ny))continue;let n=ny*MW+nx;if(flow[n]<0){flow[n]=flow[p]+1;a.push(n)}}}flowAge=.22}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 // DDA rays use unnormalised camera vectors. Returned t is perpendicular depth, shared by walls and sprites.
@@ -1254,7 +1285,7 @@ function gunSound(i){sound(['pistol','shotgun','auto','rocket','pulse'][i],[.85,
 function say(t){$('toast').textContent=t;toastTime=1.7;$('toast').style.opacity=1}
 function select(i){if(mode!=='play'||player.ammo[i]===0)return;pump=0;player.weapon=i;player.cool=Math.max(player.cool,.09);flash=0;sound('switch',.42);hud()}
 for(let i=0;i<5;i++){const b=document.createElement('button');b.id='slot'+i;b.ariaLabel=weapons[i].name;b.title=weapons[i].name;b.onclick=()=>select(i);$('slots').appendChild(b)}
-function hurt(n,phrase){const a=Math.min(player.armor,n*.55);player.armor-=a;player.hp=Math.max(0,player.hp-(n-a));damageflash=.22;say(phrase);sound('hurt',.65);hud();if(player.hp<=0){mode='dead';mouseDown=false;document.exitPointerLock?.();showMenu('СМЕНА ОКОНЧЕНА','Очки: '+player.score+' · Волна: '+wave+'. Попробуй пережить ещё один спринт.','СЫГРАТЬ ЕЩЁ');}}
+function hurt(n,phrase){const a=Math.min(player.armor,n*.55);player.armor-=a;player.hp=Math.max(0,player.hp-(n-a));damageflash=.22;say(phrase);sound('hurt',.65);hud();if(player.hp<=0){mode='dead';mouseDown=false;document.exitPointerLock?.();showMenu('СМЕНА ОКОНЧЕНА','Очки: '+player.score+' · Волна: '+wave+'. Попробуй пережить ещё один спринт.','ПОВТОРИТЬ ВОЛНУ');}}
 function victory(){
  mode='won';waveTime=0;$('waveBanner').hidden=true;keys={};mouseDown=drag=false;
  flash=hitmark=damageflash=pump=toastTime=0;
@@ -1290,7 +1321,7 @@ function nextWave(){
   const type=i%2,costume=type+2*((Math.floor(i/2)+wave)%3);
   spawn(x,y,type,costume,i>=total-fifthCount)
  }
- handOutHats();announceWave();hud()
+ handOutHats();saveWave();announceWave();hud()
 }
 function shoot(){if(mode!=='play'||player.cool>0)return;let i=player.weapon,w=weapons[i];if(player.ammo[i]===0){select(0);return}if(player.ammo[i]>0)player.ammo[i]--;player.cool=w.rate;flash=.095;gunSound(i);if(i===1)pump=.8;let fx=Math.cos(player.a),fy=Math.sin(player.a),rx=-fy,ry=fx;let target=null,best=Infinity;for(let e of enemies){let dx=e.x-player.x,dy=e.y-player.y,z=dx*fx+dy*fy,l=dx*rx+dy*ry;if(z>.05&&z<w.range&&Math.abs(l)<.29+z*w.spread*.42&&z<best&&sight(player,e)){best=z;target=e}}
  if(target){const hitList=i>=3?enemies.filter(e=>dist(e,target)<(i===3?1.7:2.4)&&sight(target,e)):[target];for(let e of hitList){stopVoice(e);e.speakAt=sessionTime+.2;e.hp-=e===target?w.dmg:w.dmg*.55;e.hit=.12}hitmark=.16;let killed=enemies.filter(e=>e.hp<=0);sound(killed.length?'down':'hit',killed.length?.6:.43,target.type?1.13:.92);if(killed.length){for(let e of killed)remains.push({...e,dead:.001,hit:0});enemies=enemies.filter(e=>e.hp>0);player.score+=100*killed.length;say('+'+(100*killed.length)+' ОЧКОВ')}if(!enemies.length){nextWave();if(mode==='won')return}}
@@ -1302,7 +1333,16 @@ function showMenu(title,desc,btn){quietOffice();
 }
 let lockTime=-Infinity;
 function lock(){try{const x=canvas.requestPointerLock?.();if(x&&x.catch)x.catch(()=>{});}catch(e){}}
-function begin(restart=false){const fresh=restart||mode!=='pause';if(fresh&&(mode!=='menu'||restart))reset();$('overlay').classList.remove('victory');mode='play';initAudio();if(fresh)announceWave();$('overlay').hidden=true;$('game').classList.add('play');document.activeElement?.blur();last=performance.now();if(window.matchMedia?.('(pointer:fine)').matches&&!locked)lock()}
+function begin(restart=false){
+ const fresh=restart||mode!=='pause';
+ if(mode==='dead')retryWave();
+ else if(fresh&&(mode!=='menu'||restart))reset();
+ $('overlay').classList.remove('victory');mode='play';initAudio();
+ if(fresh)announceWave();
+ $('overlay').hidden=true;$('game').classList.add('play');
+ document.activeElement?.blur();last=performance.now();
+ if(window.matchMedia?.('(pointer:fine)').matches&&!locked)lock()
+}
 function pause(){if(mode!=='play')return;mode='pause';keys={};mouseDown=false;drag=false;document.exitPointerLock?.();showMenu('ПАУЗА','Передохни. Вопросы подождут.','ПРОДОЛЖИТЬ')}
 
 $('start').onclick=()=>begin();$('restart').onclick=()=>begin(true);$('pause').onclick=()=>mode==='play'?pause():begin();
